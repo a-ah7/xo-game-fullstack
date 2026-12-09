@@ -1,0 +1,12 @@
+
+{
+  "name": "xo-game-fullstack",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node backend/server.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  }
+}
