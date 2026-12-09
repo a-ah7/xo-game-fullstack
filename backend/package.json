@@ -1,12 +1,13 @@
+
 {
-  "name": "backend",
+  "name": "xo-game-backend",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Online XO game backend using WebSocket",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node server.js"
   },
-  "keywords": [],
+  "keywords": ["xo", "tic-tac-toe", "websocket"],
   "author": "",
   "license": "ISC",
   "type": "commonjs",

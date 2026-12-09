@@ -1,313 +1,627 @@
-let turn = 1;
-let x;
-let player_id = -1;
-let player_ip = -1;
-let oppenent_id = -1;
-let oppenent_ip = -1;
-let cond = 1;
-let very = 0;
-let m_very = 0;
-let game_id = -1;
-var Socket;
 
+(function () {
+    let socket = null;
+    let myId = null;
+    let myName = "";
+    let opponentId = null;
+    let pendingChallengeId = null;
+    let gameId = null;
+    let mySymbol = null;
+    let currentTurn = null;
+    let inGame = false;
+    let gameMode = "online";
+    let localPlayerOne = "";
+    let localPlayerTwo = "";
+    let localTurn = "X";
+    let localBoard = Array(9).fill(null);
+    let localGameActive = false;
 
-function accept(){
-  hideModals();
-  Socket.send(JSON.stringify({'player':oppenent_id,'very':m_very,'decision':122}));
-}
+    const statusEl = document.getElementById("status");
+    const listEl = document.getElementById("playersList");
+    const usernameEl = document.getElementById("username");
+    const cells = document.querySelectorAll(".cell");
 
-function reject(){
-  hideModals();
-  oppenent_ip = -1;
-  Socket.send(JSON.stringify({'player':oppenent_id,'very':m_very,'decision':121}));
-}
+    let players = [];
 
-function playAgain(){
-  hideModals();
-  request(oppenent_ip);
-}
-
-function request(info){
-  very = Math.floor(Math.random()*100+1);
-  oppenent_ip = info;
-  Socket.send(JSON.stringify({'request':info,'very':very}));
-  showModal('#modalOverlay-4');
-  console.log(very);
-}
-
-function createName(){
-  var username = document.getElementById("username").value;
-  if(username.length > 30){
-    alert("name over 30 not acceptable please try again");
-    document.getElementById("username").innerHTML = "";
-    return;
-  }
-  var message = {'name':username,'ip':player_ip};
-  Socket.send(JSON.stringify(message));
-  console.log(message);
-}
-
-function cell_condition(cell_web){
-  if(turn%2==cond){
-    Socket.send(JSON.stringify({'player':player_id,'oppenent':oppenent_id,'game':game_id,'turn':turn,'cell':cell_web}));
-  }
-}
-
-function cell_action(cell_esp32){
-  if(turn%2==1){
-    x='X'
-  } else {
-    x='O'
-  }
-  if(document.getElementById(cell_esp32).innerHTML!=''){
-    document.getElementById(cell_esp32).innerHTML = document.getElementById(cell_esp32).innerHTML;
-  }else{
-    document.getElementById(cell_esp32).innerHTML = x;
-    turn=turn+1;
-  }
-}
-
-function reset(){
-  turn = 1;
-  document.getElementById('1').innerHTML = '';
-  document.getElementById('2').innerHTML = '';
-  document.getElementById('3').innerHTML = '';
-  document.getElementById('4').innerHTML = '';
-  document.getElementById('5').innerHTML = '';
-  document.getElementById('6').innerHTML = '';
-  document.getElementById('7').innerHTML = '';
-  document.getElementById('8').innerHTML = '';
-  document.getElementById('9').innerHTML = '';
-  send_once();
-  game_id = -1;
-}
-
-function init(){
-  Socket = new WebSocket('ws://' + window.location.hostname + '/ws');
-  Socket.onmessage = function(event){
-    processCommand(event);
-  }
-}
-
-function send_once(){
-  Socket.send(JSON.stringify({'rst': 125}));
-}
-
-function processCommand(event){
-  var obj = JSON.parse(event.data);
-  console.log(very);
-  console.log(JSON.stringify(obj));
-  if(obj.not_list){
-    console.log("is not a list");
-  }
-  else{
-    cardShow(JSON.stringify(obj));
-  }
-  if(obj.very){
-    console.log(obj.very);
-  }
-  if(obj.request){
-    oppenent_id = obj.request; // the id of the player wanting to play aka oppenent of the person recieving
-    oppenent_ip = obj.requester_ip;
-    m_very = obj.very;
-    showModal('#joinRequestTitle');  // show the request modal to oppenent to play
-    return;
-  }
-  if(obj.decision < 0){
-    hideModals();
-    alert("game rejected");
-  }
-  if(obj.decision > 0){
-    hideModals();
-
-    if(obj.oppenent_ip == player_ip){}
-    else{
-      oppenent_ip = obj.oppenent_ip;
+    // Status
+    function setStatus(message) {
+        statusEl.textContent = message;
     }
 
-    if(obj.id = player_id){}
-    else{
-      alert("game accepted Start");
+    // Modals
+    function hideModals() {
+        document.querySelectorAll(".modal-overlay").forEach(modal => {
+            modal.classList.add("hidden");
+        });
     }
-  }
 
-  if(obj.init){
-    player_id = obj.id;
-    player_ip = obj.ip;
-
-  }
-  if(obj.game){
-    hideModals();
-    game_id = obj.game;
-  }
-  if(obj.id)
-  {
-    player_id   = obj.id;
-    oppenent_id = obj.oppenent;
-    cond=0;
-    if(very==obj.very){
-      player_id   = obj.oppenent;
-      oppenent_id = obj.id;
-      cond=1;
+    function showModal(id) {
+        hideModals();
+        document.getElementById(id).classList.remove("hidden");
     }
-  }
-  if(obj.eror)
-  {
-    alert(obj.eror);
-  }
-  else if(obj.play==0)
-  {
-    alert('wrong move');
-  }
-  else
-  {
-    cell_action(obj.cell);
-  }
-  if(obj.won=='D')
-  {
-    showModal('#draw-h3');
-    reset();
-  }
-  else if(obj.won=='X')
-  {
-    if(cond==1){
-      showModal('#win-h3');
-    }
-    else {
-      showModal('#lose-h3');
-    }
-    reset();
-  }
-  else if(obj.won=='O')
-  {
-    if(cond==0){
-      showModal('#win-h3');
-    }
-    else {
-      showModal('#lose-h3');
-    }
-    reset();
-  }
-}
 
-window.onload = function(event){
-  init();
-}
+    // Send messages to server
+    function send(data) {
+        if (!socket || socket.readyState !== WebSocket.OPEN) {
+            setStatus("Not connected to server");
+            return false;
+        }
 
-// --- Game Status and Players' Data ---
-/* const onlinePlayers = [
- *    {'name':'abc','user_id':10,'ip':'192.168.0.193'},
- *    {'name':'abd','user_id':11,'ip':'192.168.0.193'},
- *    {'name':'abe','user_id':12,'ip':'192.168.0.193'},
- *    {'name':'bcd','user_id':13,'ip':'192.168.0.193'},
- *    {'name':'bce','user_id':14,'ip':'192.168.0.193'},
- *    {'name':'cde','user_id':15,'ip':'192.168.0.193'}];
- * const onlinePlayers = [
- *    {'abc',10},
- *    {'abd',11},
- *    {'abe',12},
- *    {'bcd',13},
- *    {'bce',14},
- *    {'cde',15}];
- */
-// --- For Testing ---
+        socket.send(JSON.stringify(data));
+        return true;
+    }
 
-const onlineItems = [];
+    // Board
+    function renderBoard(board) {
+        cells.forEach((cell, index) => {
+            const symbol = board[index];
 
-function add_item(name, user_id, client_id, ip, score, me){
-  onlineItems.push({
-    id : user_id,
-    name : name,
-    client_id : client_id,
-    ip : ip,
-    score : score,
-    is_me : me
+            cell.textContent = symbol || "";
+            cell.classList.remove("x", "o");
+
+            if (symbol) {
+                cell.classList.add(symbol.toLowerCase());
+            }
+
+            cell.disabled =
+                !inGame ||
+                !symbolIsMyTurn() ||
+                Boolean(symbol);
+        });
+    }
+
+    function symbolIsMyTurn() {
+        return mySymbol === currentTurn;
+    }
+
+    function clearBoard() {
+        cells.forEach(cell => {
+            cell.textContent = "";
+            cell.classList.remove("x", "o");
+            cell.disabled = true;
+        });
+    }
+
+    function updateTurnStatus() {
+        if (!inGame) return;
+
+        setStatus(
+            symbolIsMyTurn()
+                ? "Your turn (" + mySymbol + ")"
+                : "Opponent turn (" + currentTurn + ")"
+        );
+
+        cells.forEach(cell => {
+            cell.disabled =
+                !symbolIsMyTurn() || Boolean(cell.textContent);
+        });
+    }
+
+    // Player list
+   
+function renderPlayers(data) {
+    if (!Array.isArray(data)) return;
+
+    players = data;
+    listEl.innerHTML = "";
+
+    players.forEach((player, index) => {
+        const isMe = player.userId === myId;
+
+        const row = document.createElement("div");
+        row.className = "player-item " +
+            (index < 3 ? "rank-" + (index + 1) : "rank-rest");
+
+        // Rank
+        const badge = document.createElement("div");
+        badge.className = "rank-badge";
+        badge.textContent =
+            ["1st", "2nd", "3rd"][index] || (index + 1) + "th";
+
+        // Player information
+        const meta = document.createElement("div");
+        meta.className = "player-meta";
+
+        const name = document.createElement("div");
+        name.className = "name";
+        name.textContent = player.name;
+
+        const stats = document.createElement("div");
+        stats.className = "stats";
+        stats.textContent =
+            `${player.inGame ? "In Game" : "Online"} • ${player.wins} Wins • ${player.draws} Draws`;
+
+        const points = document.createElement("div");
+        points.className = "pts";
+        points.textContent = `${player.points} Points`;
+
+        meta.appendChild(name);
+        meta.appendChild(stats);
+        meta.appendChild(points);
+
+        // Play button
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "play-btn" + (isMe ? " me" : "");
+        button.textContent = isMe ? "You" : "Play";
+
+        button.disabled =
+            isMe ||
+            inGame ||
+            player.inGame;
+
+        if (!isMe) {
+            button.addEventListener("click", () => {
+                challengePlayer(player.userId);
+            });
+        }
+
+        row.appendChild(badge);
+        row.appendChild(meta);
+        row.appendChild(button);
+
+        listEl.appendChild(row);
     });
-  onlineItems.sort((a,b)=> b.score-a.score);
 }
 
-function showCard(){
-  playersContainer.innerHTML = "";
-  for(let i = 0 ; i < onlineItems.length ; i++){
-    playersContainer.innerHTML += `
-    <div class="player-item" data-id="${onlineItems[i].id}">
-    <span>Name : <b>${onlineItems[i].name?onlineItems[i].name:"Player "+onlineItems[i].user_id}</b></span>
-    <span>ID : <b>(${onlineItems[i].client_id})</b></span>
-    <button class="play-btn ${onlineItems[i].is_me?"untouchable":""}" onclick="request('${onlineItems[i].ip}')">Play</button>
-    </div>
-    `;
-  }
+    // Registration
+    function registerPlayer() {
+        const name = usernameEl.value.trim();
 
-}
+        if (!name) {
+            alert("Enter a username");
+            return;
+        }
 
-function cardShow(players) {
-  const playersContainer = document.querySelector('.players-list');
-  if (!playersContainer) return;
-  if (!players) return;
-  //checks if the json sent a player-list or not
-  if (players.not_list) return;
-  playersContainer.innerHTML = "";
+        if (name.length > 23) {
+            alert("Name too long (max 23)");
+            return;
+        }
 
-  const data = (typeof players === 'string') ? JSON.parse(players) : players;
-  while(onlineItems.length > 0) {
-    onlineItems.pop();
-  }
-  data.forEach(player => {
-    if(player.ip == player_ip){
-      add_item(player.name, player.user_id, player.client_id, player.ip, player.score, 1);
-      console.log(player_ip);
-      console.log(onlineItems);
+        myName = name;
+
+        send({
+            type: "register",
+            name
+        });
     }
-    else{
-      if(player.name){
-        add_item(player.name, player.user_id, player.client_id, player.ip, player.score, 0);
-      console.log(onlineItems);
+
+    // Challenge
+    function challengePlayer(targetId) {
+        if (inGame) return;
+
+        if (send({
+            type: "challenge",
+            targetId
+        })) {
+            opponentId = targetId;
+        }
     }
-      else{
-        add_item(player.name, player.user_id, player.client_id, player.ip, player.score, 0);
-      console.log(onlineItems);
+
+    function acceptChallenge() {
+        const challengeId =
+            document.getElementById("acceptBtn").dataset.challengeId;
+
+        if (!challengeId) return;
+
+        send({
+            type: "accept_challenge",
+            challengeId
+        });
+
+        hideModals();
     }
-      console.log("inside");
-      console.log(onlineItems.length);
-      console.log("inside");
+
+    function rejectChallenge() {
+        const challengeId =
+            document.getElementById("declineBtn").dataset.challengeId;
+
+        if (!challengeId) return;
+
+        send({
+            type: "reject_challenge",
+            challengeId
+        });
+
+        hideModals();
     }
-      showCard();
-  });
-  console.log("outside");
-  console.log(onlineItems.length);
-  console.log("outside");
+    function cancelChallenge() {
+        if (!pendingChallengeId) return;
+
+        const sent = send({
+        type: "cancel_challenge",
+        challengeId: pendingChallengeId
+    });
+
+    if (sent) {
+        pendingChallengeId = null;
+        opponentId = null;
+        hideModals();
+        setStatus("Challenge cancelled");
+    }
+}
+    // Moves
+    function makeMove(cell) {
+        if (!inGame || !symbolIsMyTurn()) return;
+
+        const index = Number(cell) - 1;
+
+        if (!Number.isInteger(index) || index < 0 || index > 8) {
+            return;
+        }
+
+        if (send({
+            type: "make_move",
+            gameId,
+            cell: index
+        })) {
+            // Server will update the board for both players.
+        }
+    }
+
+    // Server messages
+    function processMessage(event) {
+        let data;
+
+        try {
+            data = JSON.parse(event.data);
+        } catch {
+            return;
+        }
+
+        switch (data.type) {
+            case "welcome":
+                myId = data.userId;
+
+                if (myName) {
+                    send({
+                        type: "register",
+                        name: myName
+                    });
+                }
+                break;
+
+            case "registered":
+                myId = data.userId;
+                myName = data.name;
+                setStatus("Playing as " + myName);
+                break;
+
+            case "players":
+                renderPlayers(data.players);
+                break;
+
+            case "challenge_sent":
+                pendingChallengeId = data.challengeId;
+                opponentId = players.find(
+                    p => p.userId === data.challengeId
+                )?.userId || opponentId;
+
+                showModal("modalWait");
+                setStatus("Waiting for " + data.targetName);
+                break;
+
+            case "challenge_received":
+                opponentId = data.fromId;
+
+                document.getElementById("requestUsername").textContent =
+                    data.fromName;
+
+                document.getElementById("acceptBtn")
+                    .dataset.challengeId = data.challengeId;
+
+                document.getElementById("declineBtn")
+                    .dataset.challengeId = data.challengeId;
+
+                showModal("modalJoin");
+                break;
+
+            case "challenge_rejected":
+                hideModals();
+                setStatus(data.targetName + " declined the challenge");
+                break;
+
+            case "challenge_cancelled":
+                pendingChallengeId = null;
+                opponentId = null;
+
+                hideModals();
+                setStatus("Challenge cancelled");
+                break;
+
+            case "game_started":
+                hideModals();
+
+                gameId = data.gameId;
+                opponentId = data.opponent.userId;
+                mySymbol = data.symbol;
+                currentTurn = data.turn;
+                inGame = true;
+
+                renderBoard(data.board);
+                updateTurnStatus();
+
+                setStatus(
+                    "Playing against " + data.opponent.name +
+                    " · You are " + mySymbol
+                );
+                break;
+
+            case "game_updated":
+                if (data.gameId !== gameId) break;
+
+                currentTurn = data.turn;
+
+                renderBoard(data.board);
+
+                if (inGame) {
+                    updateTurnStatus();
+                }
+                break;
+
+            case "game_over":
+                inGame = false;
+                currentTurn = null;
+
+                cells.forEach(cell => {
+                    cell.disabled = true;
+                });
+
+                if (data.result === "draw") {
+                    showModal("modalDraw");
+                    setStatus("Game ended in a draw");
+                } else if (data.winnerId === myId) {
+                    showModal("modalWin");
+                    setStatus("You won!");
+                } else {
+                    showModal("modalLose");
+                    setStatus("You lost!");
+                }
+                break;
+
+            case "opponent_disconnected":
+                inGame = false;
+                gameId = null;
+                mySymbol = null;
+                currentTurn = null;
+                clearBoard();
+                hideModals();
+                setStatus("Opponent disconnected");
+                break;
+
+            case "error":
+                hideModals();
+                setStatus(data.message);
+                console.error("Server error:", data.message);
+                break;
+        }
+    }
+    function selectMode(mode) {
+    gameMode = mode;
+    localGameActive = false;
+    localBoard = Array(9).fill(null);
+
+    clearBoard();
+    hideModals();
+
+    document.getElementById("localMode")
+        .classList.toggle("active", mode === "local");
+
+    document.getElementById("onlineMode")
+        .classList.toggle("active", mode === "online");
+
+    document.querySelector(".create-username-container")
+        .classList.toggle("hidden", mode === "local");
+
+    document.getElementById("localSetup")
+        .classList.toggle("hidden", mode !== "local");
+
+    document.getElementById("find-friends")
+        .classList.toggle("hidden", mode === "local");
+
+    setStatus(
+        mode === "local"
+            ? "Local Mode · Enter both players' names"
+            : "Online Mode"
+    );
+}
+    function startLocalGame() {
+    localPlayerOne = document.getElementById("playerOne").value.trim();
+    localPlayerTwo = document.getElementById("playerTwo").value.trim();
+
+    if (!localPlayerOne || !localPlayerTwo) {
+        alert("Enter both players' names");
+        return;
+    }
+
+    if (localPlayerOne === localPlayerTwo) {
+        alert("Players must have different names");
+        return;
+    }
+
+    localBoard = Array(9).fill(null);
+    localTurn = "X";
+    localGameActive = true;
+    inGame = false;
+
+    renderLocalBoard();
+
+    setStatus(localPlayerOne + " (X) starts!");
 }
 
+function renderLocalBoard() {
+    cells.forEach((cell, index) => {
+        const symbol = localBoard[index];
 
+        cell.textContent = symbol || "";
+        cell.classList.remove("x", "o");
 
-let currentTurn = "X";
+        if (symbol) {
+            cell.classList.add(symbol.toLowerCase());
+        }
 
-// --- DOM References ---
-const playersContainer = document.querySelector('.players-list');
-if (playersContainer) {
-  playersContainer.innerHTML = "";
+        cell.disabled = !localGameActive || Boolean(symbol);
+    });
 }
+    function makeLocalMove(cell) {
+    if (!localGameActive) return;
 
-const modals = document.querySelectorAll('.modal-overlay');
+    const index = Number(cell) - 1;
 
-// --- Modal Helper Functions ---
-function hideModals() {
-  modals.forEach(modal => {
-    modal.style.display = 'none';
-  });
-}
-
-function showModal(selector) {
-  hideModals();
-  // Searches through all modals to find the one containing the unique header ID
-  modals.forEach(modal => {
-    if (modal.matches(selector) || modal.querySelector(selector)) {
-      modal.style.display = 'flex';
+    if (index < 0 || index > 8 || localBoard[index] !== null) {
+        return;
     }
-  });
+
+    localBoard[index] = localTurn;
+
+    const winner = checkLocalWinner();
+
+    if (winner) {
+        localGameActive = false;
+        renderLocalBoard();
+
+        const winnerName = winner === "X"
+            ? localPlayerOne
+            : localPlayerTwo;
+
+        setStatus(winnerName + " wins!");
+
+        showModal("modalWin");
+        return;
+    }
+
+    if (localBoard.every(cell => cell !== null)) {
+        localGameActive = false;
+        renderLocalBoard();
+        setStatus("It's a draw!");
+        showModal("modalDraw");
+        return;
+    }
+
+    localTurn = localTurn === "X" ? "O" : "X";
+
+    renderLocalBoard();
+
+    const currentPlayer = localTurn === "X"
+        ? localPlayerOne
+        : localPlayerTwo;
+
+    setStatus(currentPlayer + "'s turn (" + localTurn + ")");
 }
 
-// Hide all modals immediately on load
-hideModals();
+function checkLocalWinner() {
+    const combinations = [
+        [0, 1, 2],
+        [3, 4, 5],
+        [6, 7, 8],
+        [0, 3, 6],
+        [1, 4, 7],
+        [2, 5, 8],
+        [0, 4, 8],
+        [2, 4, 6]
+    ];
 
+    for (const [a, b, c] of combinations) {
+        if (
+            localBoard[a] &&
+            localBoard[a] === localBoard[b] &&
+            localBoard[a] === localBoard[c]
+        ) {
+            return localBoard[a];
+        }
+    }
+
+    return null;
+}
+    // Connection
+    function connect() {
+        const protocol =
+            location.protocol === "https:" ? "wss:" : "ws:";
+
+        socket = new WebSocket(
+            protocol + "//" + location.host
+        );
+
+        socket.onopen = () => {
+            setStatus("Connected to server");
+        };
+
+        socket.onmessage = processMessage;
+
+        socket.onclose = () => {
+            inGame = false;
+            gameId = null;
+            clearBoard();
+            setStatus("Disconnected · reconnecting...");
+
+            setTimeout(connect, 2000);
+        };
+
+        socket.onerror = () => {
+            setStatus("Connection error");
+        };
+    }
+
+    // Events
+    document.getElementById("createBtn")
+        .addEventListener("click", registerPlayer);
+    document.getElementById("localMode")
+        .addEventListener("click", () => selectMode("local"));
+
+    document.getElementById("onlineMode")
+        .addEventListener("click", () => selectMode("online"));
+    document.getElementById("startLocal")
+        .addEventListener("click", startLocalGame);
+    usernameEl.addEventListener("keydown", event => {
+        if (event.key === "Enter") {
+            registerPlayer();
+        }
+    });
+
+    document.getElementById("acceptBtn")
+        .addEventListener("click", acceptChallenge);
+
+    document.getElementById("declineBtn")
+        .addEventListener("click", rejectChallenge);
+    
+    document.getElementById("cancelChallengeBtn")
+    .addEventListener("click", cancelChallenge);
+
+    document.querySelectorAll(".closeBtn").forEach(button => {
+        button.addEventListener("click", hideModals);
+    });
+
+   document.querySelectorAll(".againBtn").forEach(button => {
+    button.addEventListener("click", () => {
+        hideModals();
+
+        if (gameMode === "local") {
+            localBoard = Array(9).fill(null);
+            localTurn = "X";
+            localGameActive = true;
+
+            renderLocalBoard();
+            setStatus(localPlayerOne + " (X) starts!");
+
+        } else {
+            if (opponentId && !inGame) {
+                challengePlayer(opponentId);
+            }
+        }
+    });
+});
+
+  cells.forEach(cell => {
+    cell.addEventListener("click", () => {
+        if (gameMode === "local") {
+            makeLocalMove(cell.dataset.cell);
+        } else {
+            makeMove(cell.dataset.cell);
+        }
+    });
+});
+    clearBoard();
+    hideModals();
+    connect();
+})();
 
