@@ -763,3 +763,13 @@ button:focus-visible {
         max-height: 250px;
     }
 }
+
+/* Winning cells animation */
+.cell.win-cell {
+    background: linear-gradient(145deg, #f7d774, #d6a52e) !important;
+    color: #242018 !important;
+    border-color: #ffe49a !important;
+    box-shadow: 0 0 18px rgba(247, 198, 72, 0.65);
+    transform: scale(1.05);
+    transition: all 0.3s ease;
+}

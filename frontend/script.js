@@ -58,6 +58,7 @@
 
             cell.textContent = symbol || "";
             cell.classList.remove("x", "o");
+            cell.classList.remove("win-cell");
 
             if (symbol) {
                 cell.classList.add(symbol.toLowerCase());
@@ -74,13 +75,58 @@
         return mySymbol === currentTurn;
     }
 
-    function clearBoard() {
-        cells.forEach(cell => {
-            cell.textContent = "";
-            cell.classList.remove("x", "o");
-            cell.disabled = true;
-        });
+   function clearBoard() {
+    cells.forEach(cell => {
+        cell.textContent = "";
+        cell.classList.remove("x", "o", "win-cell");
+        cell.disabled = true;
+    });
+}
+
+function getWinningLine(board) {
+    const combinations = [
+        [0, 1, 2],
+        [3, 4, 5],
+        [6, 7, 8],
+        [0, 3, 6],
+        [1, 4, 7],
+        [2, 5, 8],
+        [0, 4, 8],
+        [2, 4, 6]
+    ];
+
+    for (const line of combinations) {
+        const [a, b, c] = line;
+
+        if (
+            board[a] &&
+            board[a] === board[b] &&
+            board[a] === board[c]
+        ) {
+            return line;
+        }
     }
+
+    return [];
+}
+
+function animateWinningLine(line, callback) {
+    cells.forEach(cell => {
+        cell.disabled = true;
+        cell.classList.remove("win-cell");
+    });
+
+    line.forEach((index, step) => {
+        setTimeout(() => {
+            cells[index].classList.add("win-cell");
+
+            if (step === line.length - 1) {
+                setTimeout(callback, 500);
+            }
+        }, step * 350);
+    });
+}
+
 
     function updateTurnStatus() {
         if (!inGame) return;
@@ -359,25 +405,43 @@ function renderPlayers(data) {
                 }
                 break;
 
-            case "game_over":
-                inGame = false;
-                currentTurn = null;
+           
+case "game_over":
+    inGame = false;
+    currentTurn = null;
 
-                cells.forEach(cell => {
-                    cell.disabled = true;
-                });
+    cells.forEach(cell => {
+        cell.disabled = true;
+    });
 
-                if (data.result === "draw") {
-                    showModal("modalDraw");
-                    setStatus("Game ended in a draw");
-                } else if (data.winnerId === myId) {
-                    showModal("modalWin");
-                    setStatus("You won!");
-                } else {
-                    showModal("modalLose");
-                    setStatus("You lost!");
-                }
-                break;
+    if (data.result === "draw") {
+        showModal("modalDraw");
+        setStatus("Game ended in a draw");
+
+    } else {
+        const board = Array.from(cells, cell =>
+            cell.textContent || null
+        );
+
+        const winningLine = getWinningLine(board);
+
+        const showResult = () => {
+            if (data.winnerId === myId) {
+                showModal("modalWin");
+                setStatus("You won!");
+            } else {
+                showModal("modalLose");
+                setStatus("You lost!");
+            }
+        };
+
+        if (winningLine.length > 0) {
+            animateWinningLine(winningLine, showResult);
+        } else {
+            showResult();
+        }
+    }
+    break;
 
             case "opponent_disconnected":
                 inGame = false;
@@ -455,6 +519,7 @@ function renderLocalBoard() {
 
         cell.textContent = symbol || "";
         cell.classList.remove("x", "o");
+        cell.classList.remove("win-cell");
 
         if (symbol) {
             cell.classList.add(symbol.toLowerCase());
@@ -476,20 +541,24 @@ function renderLocalBoard() {
 
     const winner = checkLocalWinner();
 
-    if (winner) {
-        localGameActive = false;
-        renderLocalBoard();
+  if (winner) {
+    localGameActive = false;
+    renderLocalBoard();
 
-        const winnerName = winner === "X"
-            ? localPlayerOne
-            : localPlayerTwo;
+    const winnerName = winner === "X"
+        ? localPlayerOne
+        : localPlayerTwo;
 
-        setStatus(winnerName + " wins!");
+    setStatus(winnerName + " wins!");
 
+    const winningLine = getWinningLine(localBoard);
+
+    animateWinningLine(winningLine, () => {
         showModal("modalWin");
-        return;
-    }
+    });
 
+    return;
+}
     if (localBoard.every(cell => cell !== null)) {
         localGameActive = false;
         renderLocalBoard();
@@ -588,8 +657,18 @@ function checkLocalWinner() {
     .addEventListener("click", cancelChallenge);
 
     document.querySelectorAll(".closeBtn").forEach(button => {
-        button.addEventListener("click", hideModals);
+    button.addEventListener("click", () => {
+        hideModals();
+
+        if (gameMode === "local") {
+            localBoard = Array(9).fill(null);
+            localGameActive = false;
+            clearBoard();
+        } else {
+            clearBoard();
+        }
     });
+});
 
    document.querySelectorAll(".againBtn").forEach(button => {
     button.addEventListener("click", () => {
